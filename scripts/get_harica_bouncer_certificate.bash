@@ -74,7 +74,6 @@ CERTBOT_WORKDIR="/dev/shm/${DOMAIN_NAME}/certbot"
 CERTBOT_CONF="${CERTBOT_WORKDIR}/certbot.conf"
 CERT_DIR="/etc/letsencrypt/live/${DOMAIN_NAME}"
 DOMAINS_SOPS_FILE="${ENV_BASE_DIR}/secrets-bouncer-domains.sops.yaml"
-LEGACY_CERT_SOPS_FILE="${ENV_BASE_DIR}/secrets-bouncer-cert.sops.yaml"
 
 # Convert extra options string into an array
 read -r -a EXTRA_OPTS_ARRAY <<< "$CERTBOT_EXTRA_OPTIONS"
@@ -147,7 +146,3 @@ ENTRY_JSON=$(jq -n --rawfile cert "$FULLCHAIN_PATH" --rawfile key "$PRIVKEY_PATH
 sops set "$DOMAINS_SOPS_FILE" "[\"bouncerDomains\"][\"${DOMAIN_NAME}\"]" "$ENTRY_JSON"
 
 echo "Certificate and key for $DOMAIN_NAME stored in $DOMAINS_SOPS_FILE"
-
-if [[ -f "$LEGACY_CERT_SOPS_FILE" ]]; then
-  echo "Note: $LEGACY_CERT_SOPS_FILE still holds the single-domain certificate, which the chart refuses alongside bouncerDomains; run this script for that domain too, then remove the file and bouncerFromDomain from the values."
-fi
