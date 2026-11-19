@@ -6,6 +6,9 @@ import openstack
 import yaml
 from openstack.exceptions import NotFoundException
 
+# without this a request waits forever on an API that stops answering
+API_TIMEOUT_SEC = 60
+
 
 def get_openstack_credentials(config):
     if config:
@@ -46,7 +49,7 @@ class OpenStackDriver:
 
     def connect(self):
         # openstacksdk >= 4.16 no longer retries connection errors by default
-        self.conn = openstack.connect(app_name='autoscaler', connect_retries=1,
+        self.conn = openstack.connect(app_name='autoscaler', connect_retries=1, api_timeout=API_TIMEOUT_SEC,
                                       **get_openstack_credentials(self.config))
 
     def list_servers(self):
@@ -122,7 +125,7 @@ class OpenStackDriver:
         while True:
             try:
                 self.conn.compute.delete_volume_attachment(server, volume)
-                self.conn.block_storage.wait_for_status(volume, status='available')
+                self.conn.block_storage.wait_for_status(volume, status='available', wait=120)
                 break
             except Exception as ex:
                 logging.warning('Failure %s detaching volume %s.', ex, volume_name)

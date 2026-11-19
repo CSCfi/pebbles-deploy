@@ -28,6 +28,10 @@ rely purely on the current K3s state.
 Only one action is taken during a single update cycle, e.g. warming image caches only takes place if there is nothing
 else to do.
 
+OpenStack API requests time out after 60 seconds, so a stuck call fails instead of stalling the autoscaler. As a last
+resort, a watchdog timer terminates the process if it makes no progress for 15 minutes, so that systemd can restart
+it.
+
 ## Configuration
 
 Paths to following files are supposed to be set as environment variables.

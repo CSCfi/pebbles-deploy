@@ -19,6 +19,24 @@ def handler(signum, frame):
     terminate = True
 
 
+# last resort: keep well above the longest step between resets, the volume detach retries in openstack_driver
+WATCHDOG_TIMEOUT_SEC = 15 * 60
+
+
+def reset_watchdog():
+    signal.alarm(WATCHDOG_TIMEOUT_SEC)
+
+
+def handle_watchdog(signum, frame):
+    # exit without interpreter cleanup, and even if the log write fails or blocks
+    signal.signal(signal.SIGALRM, lambda *_: os._exit(1))
+    signal.alarm(5)
+    try:
+        logging.error('no progress in %d seconds, terminating', WATCHDOG_TIMEOUT_SEC)
+    finally:
+        os._exit(1)
+
+
 def create_kube_client():
     return kubernetes.config.new_client_from_config(config_file=os.environ.get('KUBECONFIG_FILE', '.kube/config'))
 
@@ -35,6 +53,8 @@ def main():
     global terminate
     # wire our handler to handle SIGTERM for controlled shutdowns by systemd
     signal.signal(signal.SIGTERM, handler)
+    signal.signal(signal.SIGALRM, handle_watchdog)
+    reset_watchdog()
 
     dc = DynamicClient(create_kube_client())
 
@@ -42,8 +62,10 @@ def main():
     config_file_stat = os.stat(config_file)
     config = yaml.safe_load(open(config_file, 'r'))
 
-    scaler = Scaler(dc, config)
+    scaler = Scaler(dc, config, heartbeat=reset_watchdog)
     while not terminate:
+        reset_watchdog()
+
         # refresh config if it has been modified
         new_stat = os.stat(config_file)
         if new_stat.st_mtime != config_file_stat.st_mtime:
@@ -53,6 +75,9 @@ def main():
 
         # run actual update
         scaler.update()
+
+        # the idle sleep gets a budget of its own
+        reset_watchdog()
 
         # check signaled termination while sleeping
         for i in range(60):

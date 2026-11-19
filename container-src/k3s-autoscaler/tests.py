@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 from types import SimpleNamespace
 
 import utils
@@ -86,6 +87,43 @@ class TestScalerConfig(unittest.TestCase):
             with self.subTest(value=value):
                 scaler = Scaler(None, dict(freeMemoryTarget='1 GiB', nodeJoinTimeoutMinutes=value))
                 self.assertEqual(scaler.node_join_timeout_sec, 20 * 60)
+
+
+class TestScaleUp(unittest.TestCase):
+
+    def setUp(self):
+        self.heartbeat = mock.Mock()
+        self.scaler = Scaler(None, dict(
+            freeMemoryTarget='1 GiB', clusterName='test', volumeSize=10, butaneConfigData={}), self.heartbeat)
+        self.osd = self.enterContext(mock.patch('scaler.OpenStackDriver')).return_value
+        self.enterContext(mock.patch('scaler.utils.parse_jinja2', return_value=''))
+        self.butane = self.enterContext(mock.patch('scaler.subprocess.run')).return_value
+        self.butane.returncode = 0
+        self.butane.stdout = b'{}'
+
+    def test_butane_failure_skips_provisioning(self):
+        self.butane.returncode = 1
+        self.butane.stderr = b'bad config'
+        self.scaler._scale_up()
+        self.osd.create_server.assert_not_called()
+
+    def test_failed_volume_provisioning_deletes_vm(self):
+        self.osd.attach_volume.side_effect = RuntimeError('attach failed')
+        self.scaler._scale_up()
+        node_name = self.osd.create_server.call_args.kwargs['name']
+        self.osd.delete_server.assert_called_once_with(node_name)
+        self.osd.delete_volume.assert_called_once_with(node_name)
+
+    def test_join_wait_sends_heartbeat(self):
+        def joined_nodes():
+            name = self.osd.create_server.call_args.kwargs['name']
+            return [SimpleNamespace(metadata=SimpleNamespace(name=name))]
+
+        with mock.patch.multiple(
+                self.scaler, _refresh_resource_data=mock.DEFAULT, _initialize_fresh_node=mock.DEFAULT,
+                _get_initially_tainted_ready_nodes=joined_nodes):
+            self.scaler._scale_up()
+        self.heartbeat.assert_called_once_with()
 
 
 class TestStringMethods(unittest.TestCase):

@@ -53,7 +53,9 @@ def parse_node_join_timeout_sec(value):
 
 class Scaler:
 
-    def __init__(self, dynamic_client, config):
+    def __init__(self, dynamic_client, config, heartbeat=lambda: None):
+        # called to signal progress while a single update blocks for a long time
+        self.heartbeat = heartbeat
         self.dc = dynamic_client
 
         self.config = config
@@ -213,11 +215,15 @@ class Scaler:
                 extra_k3s_args='--node-taint autoscaler-initially-tainted=true:NoSchedule',
                 **self.config.get('butaneConfigData'))
         )
-        ignition_data = subprocess.run(
+        butane = subprocess.run(
             self.config.get('butaneBinary'),
             input=butane_config.encode('ascii'),
             capture_output=True
-        ).stdout
+        )
+        if butane.returncode != 0:
+            logging.error('butane failed, not scaling up: %s', butane.stderr.decode(errors='replace'))
+            return
+        ignition_data = butane.stdout
 
         osd = OpenStackDriver(dict(OPENSTACK_CREDENTIALS_FILE=os.environ.get('OPENSTACK_CREDENTIALS_FILE')))
         osd.connect()
@@ -232,17 +238,26 @@ class Scaler:
             server_group=cluster_name + '-server_group_node',
             user_data=ignition_data
         )
-        if self.config.get('volumeSize', 0):
-            logging.debug('creating volume %s', node_name)
-            osd.create_volume(node_name, self.config.get('volumeSize'))
-            logging.debug('attaching volume %s', node_name)
-            osd.attach_volume(node_name, node_name)
+        try:
+            if self.config.get('volumeSize', 0):
+                logging.debug('creating volume %s', node_name)
+                osd.create_volume(node_name, self.config.get('volumeSize'))
+                logging.debug('attaching volume %s', node_name)
+                osd.attach_volume(node_name, node_name)
+        except Exception:
+            logging.exception('provisioning %s failed, deleting VM', node_name)
+            # server first: it is the costly resource, and the volume API may be what failed
+            osd.delete_server(node_name)
+            if osd.find_volume(node_name):
+                osd.delete_volume(node_name)
+            return
 
         logging.info('Provisioned VM %s %s', server.name, server.id)
 
         start_ts = time.time()
         while True:
             logging.info('...waiting for the node %s to join', node_name)
+            self.heartbeat()
             self._refresh_resource_data()
 
             if node_name in (n.metadata.name for n in self._get_initially_tainted_ready_nodes()):
