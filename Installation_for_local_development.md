@@ -11,7 +11,7 @@ For Linux, install Minikube.
 
 ## Podman on Mac
 
-Prepare your shell enviroment. In .zshrc (or equivalent), add
+Prepare your shell environment. In .zshrc (or equivalent), add
 
 ```shell script
 # podman settings
@@ -135,7 +135,11 @@ cd ~/src/gitlab.ci.csc.fi/pebbles
 pushd pebbles; podman build --tag pebbles:latest . --file=deployment/pebbles.Dockerfile; popd
 pushd pebbles-frontend; podman build . -t pebbles-frontend:latest -f deployment/Dockerfile.multi-stage; popd
 pushd pebbles-admin-frontend; podman build . -t pebbles-admin-frontend:latest -f deployment/Dockerfile.multi-stage; popd
+pushd pebbles-deploy/container-src/pebbles-backup; podman build . -t pebbles-backup:latest; popd
 ```
+
+The `pebbles-backup` image is needed even when backups are disabled: the api pod uses it in its `wait-for-db` init
+container.
 
 If using podman/kind, load images to kind (kind runs in podman, but it does not share images. It needs its own copy):
 
@@ -143,6 +147,7 @@ If using podman/kind, load images to kind (kind runs in podman, but it does not 
 podman save localhost/pebbles:latest | kind load image-archive /dev/stdin
 podman save localhost/pebbles-frontend:latest | kind load image-archive /dev/stdin
 podman save localhost/pebbles-admin-frontend:latest | kind load image-archive /dev/stdin
+podman save localhost/pebbles-backup:latest | kind load image-archive /dev/stdin
 ```
 
 # Deploying with Helm
@@ -218,7 +223,6 @@ a) development data that sets up a basic set of users and environments
 oc rsh deployment/api bash -c 'flask db upgrade' && \
 oc rsh deployment/api bash -c 'python manage.py load_data /dev/stdin' < ../pebbles/devel_dataset.yaml && \
 oc rsh deployment/api bash -c 'python manage.py reset_worker_password'
-
 ```
 
 b) just bare minimum
