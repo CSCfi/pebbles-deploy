@@ -63,6 +63,16 @@ data:
     {{- if .Values.agreementLogoPath }}
     AGREEMENT_LOGO_PATH: {{ .Values.agreementLogoPath }}
     {{- end }}
+    {{- $version := .Values.agreementVersion }}
+    {{- if not (or (kindIs "invalid" $version) (eq (toString $version) "")) }}
+    {{- if not (kindIs "string" $version) }}
+    {{- fail "agreementVersion must be a quoted string, an unquoted 2026.10 is the number 2026.1" }}
+    {{- end }}
+    {{- if not (regexMatch "^[A-Za-z0-9._-]{1,64}$" $version) }}
+    {{- fail "agreementVersion must be at most 64 letters, digits, '.', '_' or '-'" }}
+    {{- end }}
+    AGREEMENT_VERSION: {{ $version | quote }}
+    {{- end }}
 
     {{- if .Values.serviceAnnouncement }}
     SERVICE_ANNOUNCEMENT: {{ .Values.serviceAnnouncement }}

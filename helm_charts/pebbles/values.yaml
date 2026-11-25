@@ -307,6 +307,9 @@ oauth2ProxyRedirectUrl: http://localhost/oauth2/callback
 #agreementCookiesPath: https://cookies-link
 #agreementPrivacyPath: https://privacy-link
 #agreementLogoPath: assets/images/login/csc_front_logo.jpg
+# Quoted string of at most 64 letters, digits, '.', '_' or '-'.
+# Setting or changing it makes users accept the terms again at login.
+#agreementVersion: "2026-01"
 
 # Public structured config for frontend
 publicStructuredConfig: {}

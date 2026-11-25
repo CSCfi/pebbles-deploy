@@ -19,6 +19,8 @@ spec:
         dbAccess: "true"
         logstashAccess: "true"
       name: api
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/api-configmap.yaml") . | sha256sum }}
     spec:
       {{- if .Values.nodeSelector }}
       nodeSelector:
