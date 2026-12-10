@@ -24,6 +24,8 @@ data:
   # the image's own default.conf keeps serving plain HTTP on 8080 (health probes).
   # one server block per domain, picked by SNI, each with its own certificate.
   bouncer_server_block.conf: |
+    # http level, so it also covers the image's default.conf
+    server_tokens off;
 {{- range $domain, $_ := $domains }}
     server {
         listen       8443 ssl;
